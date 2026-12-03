@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: core.instrument.BondModelTest
+-------------------------------------------------------------------------------
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.032 s -- in core.instrument.BondModelTest

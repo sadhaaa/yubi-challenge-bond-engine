@@ -1,0 +1,8 @@
+# ILLUSTRATIVE SAMPLE HOLIDAY DATA ONLY - NOT REAL MARKET HOLIDAYS
+# Format: ISO-8601 date (YYYY-MM-DD), optional description after comma
+2026-01-01,Sample Day 1
+2026-07-15,Sample Mid-Year Holiday
+2026-12-25,Sample Year-End Holiday
+2027-01-01,Sample Day 2
+2028-02-29,Sample Leap-Day Holiday
+2029-01-01,Sample Day 3
