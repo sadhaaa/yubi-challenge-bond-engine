@@ -104,17 +104,46 @@ public final class BondPricer {
 
         BigDecimal w = computeRemainingPeriodFraction(bond, settlement, remainingFlows.getFirst(), dayCount, calendar, frequency);
 
-        BigDecimal dirtyPrice = BigDecimal.ZERO;
-        for (int i = 0; i < remainingFlows.size(); i++) {
-            BigDecimal exponent = w.add(BigDecimal.valueOf(i), MC);
-            BigDecimal discountFactor = BigDecimalMath.pow(compoundingBase, exponent, MC);
-            BigDecimal pv = remainingFlows.get(i).totalAmount().divide(discountFactor, MC);
-            dirtyPrice = dirtyPrice.add(pv, MC);
-        }
-
+        List<DiscountedCashFlow> discounted = discountFlows(remainingFlows, w, frequency, compoundingBase);
+        BigDecimal dirtyPrice = discounted.stream().map(DiscountedCashFlow::presentValue)
+                .reduce(BigDecimal.ZERO, (a, b) -> a.add(b, MC));
         return new BondPriceResult(dirtyPrice, yield, settlement, w, remainingFlows.size());
     }
 
+    /**
+     * Returns the present value, period exponent, and time in years for each future cash flow.
+     * This is the common discounting path used by price and risk calculations; it assumes
+     * the same periodic compounding and settlement conventions as {@link #price(Bond, BigDecimal)}.
+     * @param bond immutable bond instrument
+     * @param yield annual nominal yield
+     * @return immutable discounted cash-flow list in chronological order
+     */
+    public static List<DiscountedCashFlow> discountedCashFlows(Bond bond, BigDecimal yield) {
+        if (bond == null || yield == null) throw new InvalidBondException("bond and yield must not be null.");
+        DayCountConvention dc = DayCountRegistry.resolve(bond.dayCountConvention());
+        BusinessCalendar cal = CalendarRegistry.resolve(bond.calendarReference());
+        BigDecimal frequency = BigDecimal.valueOf(bond.frequency().periodsPerYear());
+        BigDecimal base = BigDecimal.ONE.add(yield.divide(frequency, MC), MC);
+        if (base.signum() <= 0) throw new InvalidBondException("Invalid yield: 1 + y/f must be positive.");
+        List<CashFlow> future = CashFlowGenerator.generate(bond, dc, cal).stream()
+                .filter(cf -> cf.paymentDate().isAfter(bond.settlementDate())).toList();
+        if (future.isEmpty()) throw new InvalidBondException("No future cash flows remain.");
+        BigDecimal w = computeRemainingPeriodFraction(bond, bond.settlementDate(), future.getFirst(), dc, cal, frequency);
+        return discountFlows(future, w, frequency, base);
+    }
+
+    private static List<DiscountedCashFlow> discountFlows(List<CashFlow> flows, BigDecimal w,
+                                                            BigDecimal frequency, BigDecimal base) {
+        java.util.ArrayList<DiscountedCashFlow> result = new java.util.ArrayList<>(flows.size());
+        for (int i = 0; i < flows.size(); i++) {
+            BigDecimal exponent = w.add(BigDecimal.valueOf(i), MC);
+            BigDecimal pv = flows.get(i).totalAmount()
+                    .divide(BigDecimalMath.pow(base, exponent, MC), MC);
+            result.add(new DiscountedCashFlow(flows.get(i), exponent,
+                    exponent.divide(frequency, MC), pv));
+        }
+        return List.copyOf(result);
+    }
     private static BigDecimal computeRemainingPeriodFraction(
             Bond bond,
             LocalDate settlement,
@@ -149,3 +178,4 @@ public final class BondPricer {
         return remainingFraction.divide(fullPeriodFraction, MC);
     }
 }
+
