@@ -1,0 +1,27 @@
+name: verify
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: make run (cold, timed)
+        run: |
+          start=$(date +%s)
+          make run
+          end=$(date +%s)
+          elapsed=$((end - start))
+          echo "Elapsed seconds: $elapsed"
+          if [ "$elapsed" -gt 180 ]; then
+            echo "make run took ${elapsed}s, exceeds 180s limit" >&2
+            exit 1
+          fi
+
+      - name: make test
+        run: make test

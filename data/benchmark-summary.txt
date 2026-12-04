@@ -33,3 +33,8 @@ Benchmark,Mean,p50,p99
  priceBatchDouble,68.641,63.680,124.608
  priceOneBondBigDecimal,393.869,345.088,1004.186
  priceOneBondDouble,59.184,47.168,183.808
+
+Environment (author machine)
+CPU: Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz, 4 cores / 8 threads
+RAM: 8 GB
+OS: Microsoft Windows 11 Home (10.0.26300)

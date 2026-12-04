@@ -1,6 +1,8 @@
 package api.exception;
 
 import api.dto.ApiErrorResponse;
+import core.curve.CurvePricingException;
+import core.curve.ZSpreadSolverException;
 import core.instrument.BondEngineException;
 import core.solver.YieldSolverException;
 import java.util.List;
@@ -25,6 +27,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(YieldSolverException.class)
     public ResponseEntity<ApiErrorResponse> handleSolver(YieldSolverException exception) {
         return error(HttpStatus.UNPROCESSABLE_ENTITY, "YIELD_SOLVER_ERROR", exception.getMessage());
+    }
+
+    @ExceptionHandler(ZSpreadSolverException.class)
+    public ResponseEntity<ApiErrorResponse> handleZSpreadSolver(ZSpreadSolverException exception) {
+        return error(HttpStatus.UNPROCESSABLE_ENTITY, "ZSPREAD_SOLVER_ERROR", exception.getMessage());
+    }
+
+    @ExceptionHandler(CurvePricingException.class)
+    public ResponseEntity<ApiErrorResponse> handleCurvePricing(CurvePricingException exception) {
+        return error(HttpStatus.UNPROCESSABLE_ENTITY, "CURVE_PRICING_ERROR", exception.getMessage());
     }
 
     @ExceptionHandler(BondEngineException.class)

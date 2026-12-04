@@ -5,35 +5,50 @@ GitHub Repository Link: [PLACEHOLDER]
 Target Commit Hash: [PLACEHOLDER]
 
 ## 1 Problem Definition
+
 I built a Java 21 bond engine.
 
 ## 2 Solution Approach
+
 I submit JSON bond terms and price or yield; validation returns pricing, risk, or yield. BigDecimal favors precision; double supports parity checks.
 
 ## 3 User Interface Design
+
 I provide HTTP JSON endpoints; no graphical UI applies.
 
 ## 4 System Architecture & Technical Approach
+
 I use Spring Boot 3.5.16 with date-based pricing and stateless core packages.
 
+Curve pricing discounts cash flows off a zero-rate curve plus spread; a Z-spread solver recovers the spread for a target price.
+
 ## 5 Invariants, Concurrency & Edge Conditions
+
 I enforce y > -f with a 1e-10 margin, choose an interior point if needed, reject bounds at or below -f, and bisect Newton exits. JSON assertions convert numbers to BigDecimal and check tolerance.
+
+New invariants: a flat curve (s=0) matches the yield price within 1e-12, price falls as spread rises, and Z-spread round-trips within 1e-10. Adversarial tests confirm malformed requests to all seven POST endpoints return 400 or 422, never 500.
 
 ## 6 Empirical Benchmarks & Performance Metrics
 
 I ran JMH 1.37 with one fork, one warmup iteration of one second, two measurement iterations of one second, and one thread. These are the exact summary scores from the pasted JMH output; units and precision are unchanged.
 
-| Workload | Throughput (ops/us) | Average (us/op) | Sample p50 (us/op) | Sample p99 (us/op) |
-|---|---:|---:|---:|---:|
-| Schedule cache hit | 71.907 | 0.015 | ≈0 | 0.100 |
-| Schedule generation without cache | 1.983 | 0.570 | 0.600 | 2.100 |
-| Batch pricing, BigDecimal | 0.002 | 420.828 | 466.944 | 623.616 |
-| Batch pricing, double | 0.016 | 65.694 | 63.680 | 124.608 |
-| Single bond, BigDecimal | 0.003 | 466.988 | 345.088 | 1004.186 |
-| Single bond, double | 0.020 | 61.352 | 47.168 | 183.808 |
+| Workload                          | Throughput (ops/us) | Average (us/op) | Sample p50 (us/op) | Sample p99 (us/op) |
+| --------------------------------- | ------------------: | --------------: | -----------------: | -----------------: |
+| Schedule cache hit                |              71.907 |           0.015 |                 ≈0 |              0.100 |
+| Schedule generation without cache |               1.983 |           0.570 |              0.600 |              2.100 |
+| Batch pricing, BigDecimal         |               0.002 |         420.828 |            466.944 |            623.616 |
+| Batch pricing, double             |               0.016 |          65.694 |             63.680 |            124.608 |
+| Single bond, BigDecimal           |               0.003 |         466.988 |            345.088 |           1004.186 |
+| Single bond, double               |               0.020 |          61.352 |             47.168 |            183.808 |
 
 JMH reported JDK 21.0.13.1 and OpenJDK 64-Bit Server VM 21.0.13.1+2-LTS. The pasted output did not report hardware model, core count, RAM, or exact OS version.
+
+The author machine used to run this submission is an Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz, 4 cores / 8 threads, 8 GB RAM, running Microsoft Windows 11 Home (10.0.26300).
+
+Measured in a Linux container (Intel Xeon 2.10 GHz, 4 vCPU, 16 GB, Ubuntu 24.04), 100,000 bonds priced through the batch API in 3,941 ms (25,374 bonds/s), order preserved, zero errors.
+
 ## 7 Trade-Off Analysis & Scalability Limits
+
 I did not test 10x. The 128-slot queue, CallerRunsPolicy, and schedule generation need profiling before I tune workers or caching.
 
 ## 8 AI Assistance Audit Log

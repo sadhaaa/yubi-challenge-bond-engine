@@ -2,6 +2,8 @@ package api.controller;
 
 import api.dto.BatchPriceRequest;
 import api.dto.BatchPriceResponse;
+import api.dto.CurvePriceRequest;
+import api.dto.CurvePriceResponse;
 import api.dto.ElasticityRequest;
 import api.dto.ElasticityResponse;
 import api.dto.PriceRequest;
@@ -10,6 +12,8 @@ import api.dto.RiskRequest;
 import api.dto.RiskResponse;
 import api.dto.YieldRequest;
 import api.dto.YieldResponse;
+import api.dto.ZSpreadRequest;
+import api.dto.ZSpreadResponse;
 import api.service.BondApiService;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -39,4 +43,10 @@ public class BondController {
 
     @PostMapping("/elasticity")
     public ElasticityResponse elasticity(@RequestBody ElasticityRequest request) { return service.elasticity(request); }
+
+    @PostMapping("/curve/price")
+    public CurvePriceResponse curvePrice(@RequestBody CurvePriceRequest request) { return service.curvePrice(request); }
+
+    @PostMapping("/spread/z")
+    public ZSpreadResponse zSpread(@RequestBody ZSpreadRequest request) { return service.solveZSpread(request); }
 }

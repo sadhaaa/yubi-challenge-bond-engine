@@ -6,7 +6,7 @@ MAVEN ?= mvn
 .PHONY: run test
 
 run:
-	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/make-run.ps1 -HostPort "$(HOST_PORT)" -ContainerName "$(CONTAINER_NAME)" -ImageName "$(IMAGE_NAME)"
+	sh scripts/run.sh "$(HOST_PORT)" "$(CONTAINER_NAME)" "$(IMAGE_NAME)"
 
 test:
 	$(MAVEN) clean test

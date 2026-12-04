@@ -4,7 +4,7 @@
 
 This Java 21 application prices fixed-rate, zero-coupon, and amortizing bonds. It provides HTTP JSON endpoints for price, yield-to-maturity, risk, price elasticity, and batch pricing. The core also provides BigDecimal reference calculations and a double calculation path.
 
-Golden-vector data was generated with QuantLib **1.44**. The golden-vector test checks all 90 CSV rows; the test suite currently reports 82 passing tests in the last user-provided run.
+Golden-vector data was generated with QuantLib **1.44**. The golden-vector test checks all 90 CSV rows; the test suite currently reports 109 passing tests in the last user-provided run.
 
 ## 2. Architecture
 
@@ -85,9 +85,27 @@ With settlement on issue, annual coupons, annual compounding, and coupon rate eq
 
 The request files in `data/` show the exact DTO field names for price, risk, yield, elasticity, and batch endpoints.
 
+### Curve pricing and Z-spread endpoints
+
+`POST /curve/price` prices a bond off a zero-rate curve plus a flat spread, and `POST /spread/z` solves the Z-spread that reprices a bond to a target dirty price. Zero rates are nominal annual rates compounded at the bond's coupon frequency, interpolated linearly and flat-extrapolated beyond the curve ends, with extrapolation flagged by `extrapolated=true`. Each cash flow is discounted by `DF(t) = (1 + (z(t)+s)/m)^(-m*t)`, where `z(t)` is the curve rate, `s` the spread, and `m` the coupon frequency.
+
+```bash
+curl -s -H "Content-Type: application/json" --data-binary @data/sample-curve-price.json http://localhost:8080/curve/price
+```
+
+```bash
+curl -s -H "Content-Type: application/json" --data-binary @data/sample-zspread.json http://localhost:8080/spread/z
+```
+
+Run the batch stress test with:
+
+```bash
+mvn -B test -Dtest=StressAndAdversarialTest -Dstress.size=100000
+```
+
 ## 6. How to run tests
 
-Run `mvn clean test` or `make test`. The suite covers API validation and batch behavior; pricing, risk, solver, and elasticity examples; edge cases and invariants; randomized valid-bond properties; BigDecimal/double parity; and all 90 QuantLib golden-vector rows. The latest user-provided test output reported 82 tests, 0 failures, 0 errors, and 0 skipped.
+Run `mvn clean test` or `make test`. The suite covers API validation and batch behavior; pricing, risk, solver, and elasticity examples; edge cases and invariants; randomized valid-bond properties; BigDecimal/double parity; and all 90 QuantLib golden-vector rows. The latest user-provided test output reported 109 tests, 0 failures, 0 errors, and 0 skipped.
 
 ## 7. Benchmark results
 

@@ -1,0 +1,23 @@
+{
+  "bond": {
+    "bondType": "FIXED_RATE",
+    "faceValue": 100,
+    "couponRate": 0.05,
+    "couponFrequency": 1,
+    "issueDate": "2024-01-01",
+    "settlementDate": "2024-01-01",
+    "maturityDate": "2027-01-01",
+    "dayCountConvention": "ACT/ACT-ISDA",
+    "businessDayConvention": "UNADJUSTED",
+    "calendar": "WEEKEND_ONLY"
+  },
+  "curve": [
+    { "tenorYears": 0.5, "zeroRate": 0.030 },
+    { "tenorYears": 1.0, "zeroRate": 0.035 },
+    { "tenorYears": 2.0, "zeroRate": 0.040 },
+    { "tenorYears": 3.0, "zeroRate": 0.045 },
+    { "tenorYears": 5.0, "zeroRate": 0.050 }
+  ],
+  "price": 100.0,
+  "basis": "DIRTY"
+}

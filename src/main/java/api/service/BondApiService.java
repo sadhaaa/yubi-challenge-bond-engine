@@ -1,6 +1,8 @@
 package api.service;
 
 import api.dto.BatchPriceResponse;
+import api.dto.CurvePriceRequest;
+import api.dto.CurvePriceResponse;
 import api.dto.ElasticityRequest;
 import api.dto.ElasticityResponse;
 import api.dto.PriceRequest;
@@ -8,7 +10,13 @@ import api.dto.PriceResponse;
 import api.dto.RiskResponse;
 import api.dto.YieldRequest;
 import api.dto.YieldResponse;
+import api.dto.ZSpreadRequest;
+import api.dto.ZSpreadResponse;
 import api.exception.ApiRequestException;
+import core.curve.CurvePricer;
+import core.curve.ZSpreadSolveResult;
+import core.curve.ZSpreadSolver;
+import core.curve.ZeroCurve;
 import core.elasticity.PriceElasticity;
 import core.elasticity.PriceElasticityResult;
 import core.instrument.Bond;
@@ -92,5 +100,28 @@ public class BondApiService {
         if (request == null) throw new ApiRequestException("request body is required");
         PriceElasticityResult result = PriceElasticity.fit(request.prices(), request.quantities());
         return new ElasticityResponse("SUCCESS", result.alpha(), result.beta(), result.rSquared(), result.observationCount());
+    }
+
+    public CurvePriceResponse curvePrice(CurvePriceRequest request) {
+        if (request == null) throw new ApiRequestException("request body is required");
+        Bond bond = mapper.toBond(request.bond());
+        ZeroCurve curve = mapper.toCurve(request.curve());
+        BigDecimal spread = request.spread() == null ? BigDecimal.ZERO : request.spread();
+        CurvePricer.Result result = CurvePricer.price(bond, curve, spread);
+        return new CurvePriceResponse("SUCCESS", result.dirtyPrice(), result.cleanPrice(),
+                result.accruedInterest(), result.extrapolated());
+    }
+
+    public ZSpreadResponse solveZSpread(ZSpreadRequest request) {
+        if (request == null || request.price() == null || request.basis() == null) {
+            throw new ApiRequestException("price and basis are required");
+        }
+        Bond bond = mapper.toBond(request.bond());
+        ZeroCurve curve = mapper.toCurve(request.curve());
+        BigDecimal target = request.basis() == PriceBasis.CLEAN
+                ? PriceConversions.dirtyPrice(bond, request.price())
+                : request.price();
+        ZSpreadSolveResult result = ZSpreadSolver.solve(bond, curve, target);
+        return new ZSpreadResponse("SUCCESS", result.zSpread(), result.method().name(), result.iterations());
     }
 }

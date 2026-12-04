@@ -1,8 +1,10 @@
 package api.service;
 
 import api.dto.BondRequest;
+import api.dto.CurvePointDto;
 import api.exception.ApiRequestException;
 import core.calendar.CalendarRegistry;
+import core.curve.ZeroCurve;
 import core.daycount.DayCountRegistry;
 import core.instrument.AmortizingBond;
 import core.instrument.Bond;
@@ -107,6 +109,23 @@ public class BondRequestMapper {
     private static void required(Object value, String field) {
         if (value == null || value instanceof String string && string.isBlank()) {
             throw new ApiRequestException(field + " is required");
+        }
+    }
+
+    public ZeroCurve toCurve(List<CurvePointDto> points) {
+        if (points == null || points.isEmpty()) {
+            throw new ApiRequestException("curve is required");
+        }
+        List<ZeroCurve.Point> curvePoints = points.stream().map(point -> {
+            if (point == null || point.tenorYears() == null || point.zeroRate() == null) {
+                throw new ApiRequestException("curve points require tenorYears and zeroRate");
+            }
+            return new ZeroCurve.Point(point.tenorYears(), point.zeroRate());
+        }).toList();
+        try {
+            return new ZeroCurve(curvePoints);
+        } catch (IllegalArgumentException exception) {
+            throw new ApiRequestException("curve is invalid: " + exception.getMessage());
         }
     }
 }
