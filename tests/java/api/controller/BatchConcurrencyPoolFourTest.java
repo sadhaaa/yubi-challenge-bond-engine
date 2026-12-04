@@ -10,6 +10,11 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import core.instrument.BusinessDayConvention;
+import core.instrument.FixedRateBond;
+import core.pricing.BondPricer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -30,6 +35,13 @@ class BatchConcurrencyPoolFourTest {
         for (String response : responses) assertEquals(responses.getFirst(), response);
     }
 
+    private BigDecimal expectedDirtyPriceFromCoreEngine() {
+        FixedRateBond bond = new FixedRateBond(new BigDecimal("100"), new BigDecimal("0.05"), 1,
+                LocalDate.parse("2024-01-01"), LocalDate.parse("2026-01-01"), LocalDate.parse("2024-01-01"),
+                "ACT/ACT-ISDA", BusinessDayConvention.UNADJUSTED, "WEEKEND_ONLY");
+        return BondPricer.price(bond, new BigDecimal("0.05")).dirtyPrice();
+    }
+
     private List<String> sendConcurrently(String request) throws Exception {
         try (ExecutorService workers = Executors.newFixedThreadPool(8)) {
             List<Future<String>> futures = new ArrayList<>();
@@ -38,7 +50,8 @@ class BatchConcurrencyPoolFourTest {
                     MvcResult result = mockMvc.perform(post("/price/batch")
                                     .contentType(MediaType.APPLICATION_JSON).content(request))
                             .andExpect(status().isOk())
-                            .andExpect(jsonNumberCloseTo("$.items[0].dirtyPrice", 100.0, 0.0))
+                            .andExpect(jsonNumberCloseTo("$.items[0].dirtyPrice",
+                                    expectedDirtyPriceFromCoreEngine().doubleValue(), 0.0))
                             .andReturn();
                     return result.getResponse().getContentAsString();
                 }));

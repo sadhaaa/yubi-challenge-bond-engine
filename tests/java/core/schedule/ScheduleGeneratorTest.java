@@ -87,6 +87,35 @@ class ScheduleGeneratorTest {
     }
 
     @Test
+    void adjustsWeekendMaturityUsingFollowingConvention() {
+        CouponSchedule schedule = ScheduleGenerator.generate(
+                LocalDate.of(2025, 10, 31),
+                LocalDate.of(2026, 10, 31),
+                CouponFrequency.SEMIANNUAL,
+                BusinessDayConvention.FOLLOWING,
+                WeekendOnlyCalendar.INSTANCE,
+                true,
+                StubConvention.SHORT_FIRST);
+
+        assertEquals(LocalDate.of(2026, 11, 2), schedule.paymentDates().getLast());
+    }
+
+    @Test
+    void adjustsHolidayMaturityUsingFollowingConvention() {
+        BusinessCalendar sampleHolidays = CalendarRegistry.resolve("SAMPLE_HOLIDAYS");
+        CouponSchedule schedule = ScheduleGenerator.generate(
+                LocalDate.of(2026, 1, 15),
+                LocalDate.of(2028, 2, 29),
+                CouponFrequency.SEMIANNUAL,
+                BusinessDayConvention.FOLLOWING,
+                sampleHolidays,
+                false,
+                StubConvention.SHORT_FIRST);
+
+        assertEquals(LocalDate.of(2028, 3, 1), schedule.paymentDates().getLast());
+    }
+
+    @Test
     void exposesPreviousNextAndCurrentPeriodRelativeToSettlement() {
         CouponSchedule schedule = ScheduleGenerator.generate(
                 LocalDate.of(2026, 1, 15),

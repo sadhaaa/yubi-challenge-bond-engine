@@ -1,6 +1,7 @@
 package api.controller;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,7 +25,9 @@ class RequestValidationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value("ERROR"))
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.message").value(message));
+                .andExpect(jsonPath("$.message").value(message))
+                .andExpect(content().string("{\"status\":\"ERROR\",\"code\":\"VALIDATION_ERROR\",\"message\":\""
+                        + message + "\",\"details\":[]}"));
     }
 
     @Test

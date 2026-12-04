@@ -47,6 +47,25 @@ class BondControllerTest {
     }
 
     @Test
+    void batchReturnsPerItemErrorWhenCoreRejectsSettlementBeforeIssueDate() throws Exception {
+        String invalidBond = BOND.replace("\"settlementDate\":\"2024-01-01\"",
+                "\"settlementDate\":\"2023-12-31\"");
+        String validItem = "{\"bond\":" + BOND + ",\"yield\":0.05}";
+        String invalidItem = "{\"bond\":" + invalidBond + ",\"yield\":0.05}";
+        mockMvc.perform(post("/price/batch").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[" + validItem + "," + invalidItem + "," + validItem + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PARTIAL_FAILURE"))
+                .andExpect(jsonPath("$.items[0].index").value(0))
+                .andExpect(jsonPath("$.items[0].status").value("SUCCESS"))
+                .andExpect(jsonPath("$.items[1].index").value(1))
+                .andExpect(jsonPath("$.items[1].status").value("ERROR"))
+                .andExpect(jsonPath("$.items[1].error").value(org.hamcrest.Matchers.containsString("settlementDate")))
+                .andExpect(jsonPath("$.items[2].index").value(2))
+                .andExpect(jsonPath("$.items[2].status").value("SUCCESS"));
+    }
+
+    @Test
     void calculatesYieldFromDirtyPrice() throws Exception {
         String zeroCoupon = BOND.replace("FIXED_RATE", "ZERO_COUPON").replace("0.05,\"couponFrequency", "0,\"couponFrequency");
         mockMvc.perform(post("/yield").contentType(MediaType.APPLICATION_JSON)
