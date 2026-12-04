@@ -1,0 +1,15 @@
+{
+  "bond": {
+    "bondType": "FIXED_RATE",
+    "faceValue": 100,
+    "couponRate": 0.05,
+    "couponFrequency": 1,
+    "issueDate": "2024-01-01",
+    "settlementDate": "2024-01-01",
+    "maturityDate": "2026-01-01",
+    "dayCountConvention": "ACT/ACT-ISDA",
+    "businessDayConvention": "UNADJUSTED",
+    "calendar": "WEEKEND_ONLY"
+  },
+  "yield": 0.05
+}

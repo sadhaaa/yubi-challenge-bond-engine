@@ -133,7 +133,9 @@ class BondPricerTest {
         // P1 (2027-08-31..2028-02-29) = 179/360 -> CF1 = 1000*0.06*179/360
         // P2 (2028-02-29..2028-08-31) = 180/360 -> CF2 = 30
         // P3 (2028-08-31..2029-02-28) = 178/360 -> CF3 = 1000*0.06*178/360
-        // P4 (2029-02-28..2029-08-31) = 180/360 -> CF4 = 1030
+        // P4 (2029-02-28..2029-08-31) = 180/360 -> CF4 = 1030.
+        // Cumulative T values are 179/360, 359/360, 537/360, and 717/360 years.
+        // Discount exponents are frequency * T, not integer coupon-period indices.
         FixedRateBond bond = new FixedRateBond(
                 new BigDecimal("1000"),
                 new BigDecimal("0.06"),
@@ -153,10 +155,18 @@ class BondPricerTest {
         BigDecimal cf3 = new BigDecimal("60").multiply(new BigDecimal("178"), MC).divide(new BigDecimal("360"), MC);
         BigDecimal cf4 = new BigDecimal("1030");
 
-        BigDecimal expected = cf1.divide(base, MC)
-                .add(cf2.divide(base.pow(2, MC), MC), MC)
-                .add(cf3.divide(base.pow(3, MC), MC), MC)
-                .add(cf4.divide(base.pow(4, MC), MC), MC);
+        BigDecimal[] cashFlows = {cf1, cf2, cf3, cf4};
+        int[] periodDayCounts = {179, 180, 178, 180};
+        BigDecimal cumulativeDayCount = BigDecimal.ZERO;
+        BigDecimal expected = BigDecimal.ZERO;
+
+        for (int index = 0; index < cashFlows.length; index++) {
+            cumulativeDayCount = cumulativeDayCount.add(BigDecimal.valueOf(periodDayCounts[index]), MC);
+            BigDecimal exponent = cumulativeDayCount.multiply(BigDecimal.valueOf(2), MC)
+                    .divide(new BigDecimal("360"), MC);
+            BigDecimal discountFactor = BigDecimalMath.pow(base, exponent, MC);
+            expected = expected.add(cashFlows[index].divide(discountFactor, MC), MC);
+        }
 
         assertClose(expected, BondPricer.price(bond, new BigDecimal("0.08")).dirtyPrice());
     }

@@ -25,20 +25,21 @@ import java.util.List;
  * <p><strong>Pricing Formula &amp; Compounding Assumption:</strong></p>
  * <p>Assumes periodic discrete compounding at frequency {@code f} ({@code 1, 2, 4, or 12}
  * periods per year) with annual nominal yield {@code y} such that {@code 1 + y / f > 0}.</p>
- * <p>For coupon-bearing bonds ({@code FixedRateBond} and {@code AmortizingBond}):</p>
+ * <p>For coupon-bearing bonds ({@code FixedRateBond} and {@code AmortizingBond}), cash flows with
+ * {@code paymentDate <= settlementDate} are excluded and each remaining payment time is accumulated
+ * period by period using the bond's {@link DayCountConvention}:</p>
  * <pre>
- * dirtyPrice = sum_{k=1..N} CF_k / (1 + y / f)^(w + k - 1)
+ * T_1 = yearFraction(settlementDate, couponDate_1)
+ * T_k = T_(k-1) + yearFraction(couponDate_(k-1), couponDate_k)
+ * dirtyPrice = sum_{k=1..N} CF_k / (1 + y / f)^(f * T_k)
  * </pre>
- * <p>where cash flows with {@code paymentDate <= settlementDate} are excluded, {@code k = 1, 2, ..., N}
- * indexes the remaining future cash flows in chronological order, and</p>
- * <pre>
- * w = yearFraction(settlementDate, nextCouponDate) / yearFraction(previousCouponDate, nextCouponDate)
- * </pre>
- * <p>is the fraction of the current coupon period remaining from {@code settlementDate} to the next
- * coupon payment date under the bond's {@link DayCountConvention}.</p>
- * <p>For {@link ZeroCouponBond}, there are no periodic coupon periods, so the single redemption
- * cash flow at maturity is discounted over {@code w = f * yearFraction(settlementDate, redemptionDate)}
- * compounding periods ({@code k = 1}).</p>
+ * <p>This date-based time convention applies the selected day count to every payment interval and compounds
+ * at frequency {@code f}. It replaces the earlier {@code w + k - 1} shortcut, which assumed each full
+ * coupon period was exactly {@code 1/f} years; that assumption fails for actual-day conventions and
+ * irregular leap-year or end-of-month periods. The reported {@code periodFractionRemaining} remains the
+ * fraction of the current coupon period used for settlement reporting.</p>
+ * <p>For {@link ZeroCouponBond}, the existing redemption discount remains
+ * {@code (1 + y / f)^(-f * yearFraction(settlementDate, redemptionDate))}.</p>
  */
 public final class BondPricer {
 
@@ -104,7 +105,13 @@ public final class BondPricer {
 
         BigDecimal w = computeRemainingPeriodFraction(bond, settlement, remainingFlows.getFirst(), dayCount, calendar, frequency);
 
-        List<DiscountedCashFlow> discounted = discountFlows(remainingFlows, w, frequency, compoundingBase);
+        List<DiscountedCashFlow> discounted;
+        if (bond instanceof ZeroCouponBond) {
+            discounted = discountFlows(remainingFlows, w, frequency, compoundingBase);
+        } else {
+            discounted = discountCouponFlowsByDayCount(
+                    remainingFlows, settlement, dayCount, frequency, compoundingBase);
+        }
         BigDecimal dirtyPrice = discounted.stream().map(DiscountedCashFlow::presentValue)
                 .reduce(BigDecimal.ZERO, (a, b) -> a.add(b, MC));
         return new BondPriceResult(dirtyPrice, yield, settlement, w, remainingFlows.size());
@@ -129,7 +136,11 @@ public final class BondPricer {
                 .filter(cf -> cf.paymentDate().isAfter(bond.settlementDate())).toList();
         if (future.isEmpty()) throw new InvalidBondException("No future cash flows remain.");
         BigDecimal w = computeRemainingPeriodFraction(bond, bond.settlementDate(), future.getFirst(), dc, cal, frequency);
-        return discountFlows(future, w, frequency, base);
+        if (bond instanceof ZeroCouponBond) {
+            return discountFlows(future, w, frequency, base);
+        }
+        return discountCouponFlowsByDayCount(
+                future, bond.settlementDate(), dc, frequency, base);
     }
 
     private static List<DiscountedCashFlow> discountFlows(List<CashFlow> flows, BigDecimal w,
@@ -144,6 +155,31 @@ public final class BondPricer {
         }
         return List.copyOf(result);
     }
+
+    private static List<DiscountedCashFlow> discountCouponFlowsByDayCount(
+            List<CashFlow> flows,
+            LocalDate settlement,
+            DayCountConvention dayCount,
+            BigDecimal frequency,
+            BigDecimal base) {
+        java.util.ArrayList<DiscountedCashFlow> result = new java.util.ArrayList<>(flows.size());
+        LocalDate previousPaymentDate = settlement;
+        BigDecimal cumulativeTimeYears = BigDecimal.ZERO;
+
+        for (CashFlow flow : flows) {
+            BigDecimal intervalYears = dayCount.yearFraction(previousPaymentDate, flow.paymentDate());
+            cumulativeTimeYears = cumulativeTimeYears.add(intervalYears, MC);
+            BigDecimal exponent = cumulativeTimeYears.multiply(frequency, MC);
+            BigDecimal presentValue = flow.totalAmount()
+                    .divide(BigDecimalMath.pow(base, exponent, MC), MC);
+
+            result.add(new DiscountedCashFlow(flow, exponent, cumulativeTimeYears, presentValue));
+            previousPaymentDate = flow.paymentDate();
+        }
+
+        return List.copyOf(result);
+    }
+
     private static BigDecimal computeRemainingPeriodFraction(
             Bond bond,
             LocalDate settlement,

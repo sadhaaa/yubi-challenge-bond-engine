@@ -1,0 +1,105 @@
+# High-Precision Bond Pricing Engine
+
+## 1. What the project does
+
+This Java 21 application prices fixed-rate, zero-coupon, and amortizing bonds. It provides HTTP JSON endpoints for price, yield-to-maturity, risk, price elasticity, and batch pricing. The core also provides BigDecimal reference calculations and a double calculation path.
+
+Golden-vector data was generated with QuantLib **1.44**. The golden-vector test checks all 90 CSV rows; the test suite currently reports 82 passing tests in the last user-provided run.
+
+## 2. Architecture
+
+```mermaid
+flowchart LR
+    C[HTTP JSON client] --> API[Spring Boot controllers and DTOs]
+    API --> MAP[Request mapping and validation]
+    MAP --> CORE[Bond engine]
+    CORE --> SCHED[Schedules and cash flows]
+    CORE --> PRICE[BigDecimal and double pricing]
+    CORE --> RISK[Risk measures]
+    CORE --> SOLVER[YTM solver]
+    CORE --> ELASTIC[Elasticity]
+    PRICE --> API
+    RISK --> API
+    SOLVER --> API
+    ELASTIC --> API
+```
+
+The API layer translates and validates requests. The core packages implement schedules, cash flows, pricing, risk, yield solving, and elasticity. Batch requests use a bounded executor and preserve item order in the response.
+
+## 3. Technology stack
+
+- Java 21 and Maven.
+- Spring Boot 3.5.16 for the HTTP API.
+- JUnit Jupiter 5.11.4 and jqwik 1.9.3 for tests and generated valid-bond properties.
+- JMH 1.37 for performance measurements.
+- QuantLib 1.44 as the source of the checked-in golden vectors.
+
+## 4. How to run
+
+The Docker workflow needs Docker, GNU Make, and Windows PowerShell. The application listens on port 8080 inside the container. On this machine, Apache already uses host port 8080, so use 8090:
+
+```powershell
+make run HOST_PORT=8090
+```
+
+`make run` builds the multi-stage image, starts the application, waits for a successful `/price` response, sends the saved requests for all endpoints, prints the recorded benchmark summary, and removes the container. The image tags are pinned in the Dockerfile and smoke-run script. `HOST_PORT` defaults to 8080.
+
+To run the test suite with Maven and Java 21 available on `PATH`:
+
+```powershell
+make test
+```
+
+## 5. Example API request and response
+
+`data/sample-price.json` contains the following request for `POST /price`:
+
+```json
+{
+  "bond": {
+    "bondType": "FIXED_RATE",
+    "faceValue": 100,
+    "couponRate": 0.05,
+    "couponFrequency": 1,
+    "issueDate": "2024-01-01",
+    "settlementDate": "2024-01-01",
+    "maturityDate": "2026-01-01",
+    "dayCountConvention": "ACT/ACT-ISDA",
+    "businessDayConvention": "UNADJUSTED",
+    "calendar": "WEEKEND_ONLY"
+  },
+  "yield": 0.05
+}
+```
+
+With settlement on issue, annual coupons, annual compounding, and coupon rate equal to yield, the response is:
+
+```json
+{
+  "status": "SUCCESS",
+  "dirtyPrice": 100.000000,
+  "cleanPrice": 100.000000,
+  "accruedInterest": 0.000000
+}
+```
+
+The request files in `data/` show the exact DTO field names for price, risk, yield, elasticity, and batch endpoints.
+
+## 6. How to run tests
+
+Run `mvn clean test` or `make test`. The suite covers API validation and batch behavior; pricing, risk, solver, and elasticity examples; edge cases and invariants; randomized valid-bond properties; BigDecimal/double parity; and all 90 QuantLib golden-vector rows. The latest user-provided test output reported 82 tests, 0 failures, 0 errors, and 0 skipped.
+
+## 7. Benchmark results
+
+These values are transcribed from the user's pasted JMH 1.37 output. Run settings shown in that output: one fork, one warmup iteration of one second, two measurement iterations of one second, and one thread. Values retain JMH's reported units and precision.
+
+| Workload | Throughput (ops/us) | Average (us/op) | Sample p50 (us/op) | Sample p99 (us/op) |
+|---|---:|---:|---:|---:|
+| Schedule cache hit | 71.907 | 0.015 | ≈0 | 0.100 |
+| Schedule generation without cache | 1.983 | 0.570 | 0.600 | 2.100 |
+| Batch pricing, BigDecimal | 0.002 | 420.828 | 466.944 | 623.616 |
+| Batch pricing, double | 0.016 | 65.694 | 63.680 | 124.608 |
+| Single bond, BigDecimal | 0.003 | 466.988 | 345.088 | 1004.186 |
+| Single bond, double | 0.020 | 61.352 | 47.168 | 183.808 |
+
+Environment reported by JMH: JDK 21.0.13.1, OpenJDK 64-Bit Server VM, 21.0.13.1+2-LTS. The output did not report the hardware model, core count, RAM, or exact OS version, so those details are omitted.

@@ -28,14 +28,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Compares all 90 QuantLib 1.44 vectors using face value 100, UNADJUSTED dates,
  * WEEKEND_ONLY, and periodic compounding at coupon frequency.
  * Absolute tolerances are 1e-6 for clean price, dirty price, accrued interest,
- * Macaulay duration, and modified duration; 1e-5 for convexity and DV01.
- * Engine DV01 is a positive loss magnitude; QuantLib BPV is negative for a
- * positive yield bump, so the comparison uses the absolute BPV magnitude.
+ * Macaulay duration, and modified duration; 1e-5 for convexity and 1e-7 for
+ * BPV-adjusted DV01. Engine DV01 is positive and QuantLib BPV is negative for
+ * a positive yield bump. The CSV BPV has 8 decimal places, so its rounding
+ * error is at most 5e-9. Its second-order correction is about 1e-5, making
+ * 1e-8 a meaningful tolerance for checking the correction identity.
  */
 class GoldenVectorTest {
     private static final BigDecimal FACE_VALUE = new BigDecimal("100");
     private static final double PRICE_AND_DURATION_TOLERANCE = 1e-6;
-    private static final double CONVEXITY_AND_DV01_TOLERANCE = 1e-5;
+    private static final double CONVEXITY_TOLERANCE = 1e-5;
+    private static final double DV01_TOLERANCE = 1e-7;
+    private static final double BPV_IDENTITY_TOLERANCE = 1e-8;
     private static final String RESOURCE_NAME = "/golden_vectors.csv";
 
     /** Compares every populated metric on every row and collects all mismatches. */
@@ -90,17 +94,31 @@ class GoldenVectorTest {
                     compareMetric(mismatches, id, dayCount, yield, "modified",
                             risk.modifiedDuration().doubleValue(), new BigDecimal(columns[8]).doubleValue(),
                             PRICE_AND_DURATION_TOLERANCE);
-                    compareMetric(mismatches, id, dayCount, yield, "convexity",
-                            risk.convexity().doubleValue(), new BigDecimal(columns[9]).doubleValue(),
-                            CONVEXITY_AND_DV01_TOLERANCE);
-
+                    double quantLibDirty = new BigDecimal(columns[5]).doubleValue();
+                    double quantLibConvexity = new BigDecimal(columns[9]).doubleValue();
                     double quantLibBpv = new BigDecimal(columns[10]).doubleValue();
-                    double dv01Difference = risk.dv01().doubleValue() - Math.abs(quantLibBpv);
 
-                    if (Math.abs(dv01Difference) > CONVEXITY_AND_DV01_TOLERANCE) {
-                        mismatches.add(formatMismatch(id, dayCount, yield, "DV01 vs |bpv|",
+                    compareMetric(mismatches, id, dayCount, yield, "convexity",
+                            risk.convexity().doubleValue(), quantLibConvexity, CONVEXITY_TOLERANCE);
+
+                    double secondOrderCorrection =
+                            0.5 * quantLibConvexity * quantLibDirty * 1e-8;
+                    double observedBpvDifference =
+                            risk.dv01().doubleValue() - Math.abs(quantLibBpv);
+
+                    if (hasVerifiedBpvIdentityRow(id, dayCount)) {
+                        compareMetric(mismatches, id, dayCount, yield, "BPV second-order identity",
+                                observedBpvDifference, secondOrderCorrection, BPV_IDENTITY_TOLERANCE);
+                    }
+
+                    double adjustedQuantLibDv01 = -quantLibBpv + secondOrderCorrection;
+                    double dv01Difference = risk.dv01().doubleValue() - adjustedQuantLibDv01;
+
+                    if (Math.abs(dv01Difference) > DV01_TOLERANCE) {
+                        mismatches.add(formatMismatch(id, dayCount, yield, "DV01 (BPV-adjusted)",
                                 Double.toString(risk.dv01().doubleValue()),
-                                Double.toString(quantLibBpv) + " (signed; absolute value compared)",
+                                "adjusted=" + Double.toString(adjustedQuantLibDv01)
+                                        + "; signed CSV BPV=" + Double.toString(quantLibBpv),
                                 Double.toString(dv01Difference)));
                     }
                 }
@@ -181,6 +199,15 @@ class GoldenVectorTest {
                 "WEEKEND_ONLY",
                 scenario.endOfMonth(),
                 StubConvention.SHORT_FIRST);
+    }
+
+    private static boolean hasVerifiedBpvIdentityRow(String id, String dayCount) {
+        boolean onIssueComparison = id.equals("annual_2y_on_issue")
+                || id.equals("semi_5y_on_issue");
+        boolean supportedThirty360 = dayCount.equals("30/360US")
+                || dayCount.equals("30E/360");
+
+        return onIssueComparison && supportedThirty360;
     }
 
     private static void compareMetric(

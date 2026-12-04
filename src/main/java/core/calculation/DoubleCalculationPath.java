@@ -13,12 +13,16 @@ import core.pricing.AccruedInterestCalculator;
 import core.schedule.CouponPeriod;
 import core.schedule.CouponSchedule;
 import core.schedule.ScheduleGenerator;
+import java.time.LocalDate;
 import java.util.List;
 /**
  * IEEE-754 fast calculation path for prices, accrued interest and risk measures.
- * It follows the same cash flows and exponents as the BigDecimal reference path; agreement
- * is defined as absolute error at most {@link CalculationPathAgreement#ABSOLUTE_TOLERANCE}
- * for finite outputs on ordinary market inputs. It does not change the reference path.
+ * Coupon-bearing bonds accumulate T_k from the settlement-to-first-payment year fraction,
+ * then add each coupon-date interval's day-count year fraction. Each cash flow is discounted
+ * with exponent f * T_k, and risk uses the same T_k values. Zero-coupon discounting remains
+ * based on the settlement-to-redemption year fraction.
+ * Agreement with the BigDecimal reference path is defined as absolute error at most
+ * {@link CalculationPathAgreement#ABSOLUTE_TOLERANCE} for finite outputs on ordinary market inputs.
  */
 public final class DoubleCalculationPath implements BondCalculationPath {
     private record Values(double price,double macaulay,double modified,double convexity,double dv01) {}
@@ -52,22 +56,38 @@ public final class DoubleCalculationPath implements BondCalculationPath {
     public double dv01(Bond b,double y){return values(b,y).dv01;}
     private Values values(Bond b,double y){
         if(b==null||!Double.isFinite(y))throw new InvalidBondException("bond and finite yield are required.");
-        int f=b.frequency().periodsPerYear(); double base=1.0+y/f;
+        int f=b.frequency().periodsPerYear();
+        double base=1.0+y/f;
         if(base<=0)throw new InvalidBondException("Invalid yield: 1 + y/f must be positive.");
-        DayCountConvention dc=DayCountRegistry.resolve(b.dayCountConvention()); BusinessCalendar cal=CalendarRegistry.resolve(b.calendarReference());
-        List<CashFlow> all=CashFlowGenerator.generate(b,dc,cal), flows=all.stream().filter(cf->cf.paymentDate().isAfter(b.settlementDate())).toList();
+        DayCountConvention dc=DayCountRegistry.resolve(b.dayCountConvention());
+        BusinessCalendar cal=CalendarRegistry.resolve(b.calendarReference());
+        List<CashFlow> all=CashFlowGenerator.generate(b,dc,cal);
+        List<CashFlow> flows=all.stream().filter(cf->cf.paymentDate().isAfter(b.settlementDate())).toList();
         if(flows.isEmpty())throw new InvalidBondException("No future cash flows remain.");
-        double w;
-        if(b instanceof ZeroCouponBond){w=f*dc.yearFraction(b.settlementDate(),flows.getFirst().paymentDate()).doubleValue();}
-        else {CouponSchedule sc=ScheduleGenerator.generate(b.issueDate(),b.maturityDate(),b.frequency(),b.businessDayConvention(),cal,b.endOfMonth(),b.stubConvention());
-            CouponPeriod p=sc.currentPeriod(b.settlementDate()).orElseThrow(()->new InvalidBondException("Settlement outside coupon period."));
-            w=dc.yearFraction(b.settlementDate(),p.accrualEndDate()).doubleValue()/dc.yearFraction(p.accrualStartDate(),p.accrualEndDate()).doubleValue();}
-        double price=0, wt=0, cn=0;
-        for(int i=0;i<flows.size();i++){double n=w+i,pv=flows.get(i).totalAmount().doubleValue()/Math.pow(base,n);price+=pv;wt+=pv*n/f;cn+=pv*n*(n+1)/(f*f*base*base);}
-        double mac=wt/price, mod=mac/base, conv=cn/price;
-        return new Values(price,mac,mod,conv,mod*price*0.0001);
-    }
-}
+        double price=0.0;
+        double weightedTime=0.0;
+        double convexityNumerator=0.0;
+        double cumulativeTimeYears=0.0;
+        LocalDate previousPaymentDate=b.settlementDate();
+        for(CashFlow flow:flows){
+            if(b instanceof ZeroCouponBond){
+                cumulativeTimeYears=dc.yearFraction(b.settlementDate(),flow.paymentDate()).doubleValue();
+            }else{
+                cumulativeTimeYears+=dc.yearFraction(previousPaymentDate,flow.paymentDate()).doubleValue();
+            }
+            double exponent=f*cumulativeTimeYears;
+            double presentValue=flow.totalAmount().doubleValue()/Math.pow(base,exponent);
+            price+=presentValue;
+            weightedTime+=presentValue*cumulativeTimeYears;
+            convexityNumerator+=presentValue*cumulativeTimeYears*(cumulativeTimeYears+1.0/f)/(base*base);
+            previousPaymentDate=flow.paymentDate();
+        }
+        double macaulay=weightedTime/price;
+        double modified=macaulay/base;
+        double convexity=convexityNumerator/price;
+
+        return new Values(price,macaulay,modified,convexity,modified*price*0.0001);
+    }}
 
 
 
