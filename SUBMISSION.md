@@ -1,8 +1,12 @@
 Problem Number & Title: Problem 1 – High-Precision Bond Pricing Engine
+
 Candidate Name: Sadha Pa
+
 Institution & Roll Identifier: VIT Vellore | 23BDS0298
-GitHub Repository Link: [PLACEHOLDER]
-Target Commit Hash: [PLACEHOLDER]
+
+GitHub Repository Link: https://github.com/sadhaaa/yubi-challenge-bond-enginegit
+
+Target Commit Hash: 05e416ab53e2811b9b25255629f72c539220035f
 
 ## 1 Problem Definition
 
@@ -34,12 +38,12 @@ Edge cases: yields down to y > −f; maturity from 1 day to 100 years; 29 Februa
 
 JMH 1.37, JDK 21.0.13.1, one fork, one 1 s warm-up, two 1 s measurements, one thread. Machine: Intel Core i5-10210U @ 1.60GHz, 4 cores / 8 threads, 8 GB RAM, Windows 11 Home. Short run: indicative figures.
 
-| Workload | Average (us/op) | p50 (us/op) | p99 (us/op) |
-|---|--:|--:|--:|
-| Single bond, BigDecimal | 466.988 | 345.088 | 1004.186 |
-| Single bond, double | 61.352 | 47.168 | 183.808 |
-| Batch of 64, BigDecimal | 420.828 | 466.944 | 623.616 |
-| Batch of 64, double | 65.694 | 63.680 | 124.608 |
+| Workload                | Average (us/op) | p50 (us/op) | p99 (us/op) |
+| ----------------------- | --------------: | ----------: | ----------: |
+| Single bond, BigDecimal |         466.988 |     345.088 |    1004.186 |
+| Single bond, double     |          61.352 |      47.168 |     183.808 |
+| Batch of 64, BigDecimal |         420.828 |     466.944 |     623.616 |
+| Batch of 64, double     |          65.694 |      63.680 |     124.608 |
 
 Stress test, Linux container (Xeon 2.10 GHz, 4 vCPU, 16 GB, Ubuntu 24.04): 100,000 mixed bonds through the batch service in 3,941 ms (25,374 bonds/s), order preserved, zero errors.
 
