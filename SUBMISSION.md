@@ -1,7 +1,11 @@
 Problem Number & Title: Problem 1 – High-Precision Bond Pricing Engine
+
 Candidate Name: Sadha Pa
+
 Institution & Roll Identifier: VIT Vellore | 23BDS0298
+
 GitHub Repository Link: [PLACEHOLDER]
+
 Target Commit Hash: [PLACEHOLDER]
 
 ## 1 Problem Definition
