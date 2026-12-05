@@ -4,7 +4,7 @@
 
 This Java 21 application prices fixed-rate, zero-coupon, and amortizing bonds. It provides HTTP JSON endpoints for price, yield-to-maturity, risk, price elasticity, and batch pricing. The core also provides BigDecimal reference calculations and a double calculation path.
 
-Golden-vector data was generated with QuantLib **1.44**. The golden-vector test checks all 90 CSV rows; the test suite currently reports 109 passing tests in the latest run.
+Golden-vector data was generated with QuantLib **1.44**. The golden-vector test checks all 90 CSV rows; the test suite currently reports 127 passing tests in the latest run.
 
 ## 2. Architecture
 
@@ -38,8 +38,8 @@ The API layer translates and validates requests. The core packages implement sch
 
 The Docker workflow needs Docker and GNU Make. Run `make run` (host port 8080; override with `make run HOST_PORT=8090`).
 
-```powershell
-make run HOST_PORT=8090
+```bash
+make run
 ```
 
 `make run` builds the multi-stage image, starts the application, waits for a successful `/price` response, sends the saved requests for all endpoints, prints the recorded benchmark summary, and removes the container. The image tags are pinned in the Dockerfile and smoke-run script. `HOST_PORT` defaults to 8080.
@@ -103,9 +103,17 @@ Run the batch stress test with:
 mvn -B test -Dtest=StressAndAdversarialTest -Dstress.size=100000
 ```
 
+### Fast calculation mode
+
+`POST /price` and `POST /price/batch` accept an optional `?mode=` query parameter (`reference` or `fast`, case-insensitive; default `reference`). `mode=fast` uses the IEEE-754 double calculation path, which agrees with the BigDecimal reference path within `1e-8` absolute tolerance. The chosen mode is echoed in the `X-Calc-Mode` response header.
+
+```bash
+curl -s -H "Content-Type: application/json" --data-binary @data/sample-price.json "http://localhost:8080/price?mode=fast"
+```
+
 ## 6. How to run tests
 
-Run `mvn clean test` or `make test`. The suite covers API validation and batch behavior; pricing, risk, solver, and elasticity examples; edge cases and invariants; randomized valid-bond properties; BigDecimal/double parity; and all 90 QuantLib golden-vector rows. The in the latest run reported 109 tests, 0 failures, 0 errors, and 0 skipped.
+Run `mvn clean test` or `make test`. The suite covers API validation and batch behavior; pricing, risk, solver, and elasticity examples; edge cases and invariants; randomized valid-bond properties; BigDecimal/double parity; and all 90 QuantLib golden-vector rows. The in the latest run reported 109 tests, 0 failures, 0 errors, and 0 skipped. Named invariants INV-01 to INV-07 and the existing property tests are catalogued in docs/INVARIANTS.md.
 
 ## 7. Benchmark results
 
@@ -120,4 +128,4 @@ These values are recorded from a JMH 1.37 run. Run settings shown in that output
 | Single bond, BigDecimal | 0.003 | 466.988 | 345.088 | 1004.186 |
 | Single bond, double | 0.020 | 61.352 | 47.168 | 183.808 |
 
-The author machine used to run this submission is an Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz, 4 cores / 8 threads, 8 GB RAM, running Microsoft Windows 11 Home (10.0.26300).
+The author machine used to run this submission is an Intel(R) Xeon(R) Processor @ 2.10GHz with 4 cores / 4 threads, 16 GB RAM, running Ubuntu 24.04.5 LTS (Linux 6.18.44).

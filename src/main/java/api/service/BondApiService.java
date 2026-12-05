@@ -13,6 +13,7 @@ import api.dto.YieldResponse;
 import api.dto.ZSpreadRequest;
 import api.dto.ZSpreadResponse;
 import api.exception.ApiRequestException;
+import core.calculation.DoubleCalculationPath;
 import core.curve.CurvePricer;
 import core.curve.ZSpreadSolveResult;
 import core.curve.ZSpreadSolver;
@@ -48,8 +49,20 @@ public class BondApiService {
     }
 
     public PriceResponse price(PriceRequest request) {
+        return price(request, CalcMode.REFERENCE);
+    }
+
+    public PriceResponse price(PriceRequest request, CalcMode mode) {
         if (request == null || request.yield() == null) throw new ApiRequestException("yield is required");
         Bond bond = mapper.toBond(request.bond());
+        if (mode == CalcMode.FAST) {
+            DoubleCalculationPath path = new DoubleCalculationPath();
+            double dirty = path.dirtyPrice(bond, request.yield().doubleValue());
+            double accruedValue = path.accruedInterest(bond);
+            double cleanValue = path.cleanPrice(bond, dirty);
+            return new PriceResponse("SUCCESS", BigDecimal.valueOf(dirty),
+                    BigDecimal.valueOf(cleanValue), BigDecimal.valueOf(accruedValue));
+        }
         BondPriceResult result = BondPricer.price(bond, request.yield());
         BigDecimal accrued = AccruedInterestCalculator.accruedInterest(bond);
         BigDecimal clean = PriceConversions.cleanPrice(bond, result.dirtyPrice());
@@ -57,21 +70,25 @@ public class BondApiService {
     }
 
     public BatchPriceResponse priceBatch(List<PriceRequest> requests) {
+        return priceBatch(requests, CalcMode.REFERENCE);
+    }
+
+    public BatchPriceResponse priceBatch(List<PriceRequest> requests, CalcMode mode) {
         if (requests == null) throw new ApiRequestException("items is required");
         List<CompletableFuture<BatchPriceResponse.Item>> futures = new ArrayList<>();
         for (int index = 0; index < requests.size(); index++) {
             int itemIndex = index;
             PriceRequest request = requests.get(index);
-            futures.add(CompletableFuture.supplyAsync(() -> priceItem(itemIndex, request), batchExecutor));
+            futures.add(CompletableFuture.supplyAsync(() -> priceItem(itemIndex, request, mode), batchExecutor));
         }
         List<BatchPriceResponse.Item> items = futures.stream().map(CompletableFuture::join).toList();
         boolean success = items.stream().allMatch(item -> "SUCCESS".equals(item.status()));
         return new BatchPriceResponse(success ? "SUCCESS" : "PARTIAL_FAILURE", items);
     }
 
-    private BatchPriceResponse.Item priceItem(int index, PriceRequest request) {
+    private BatchPriceResponse.Item priceItem(int index, PriceRequest request, CalcMode mode) {
         try {
-            PriceResponse response = price(request);
+            PriceResponse response = price(request, mode);
             return new BatchPriceResponse.Item(index, response.status(), response.dirtyPrice(),
                     response.cleanPrice(), response.accruedInterest(), null);
         } catch (RuntimeException exception) {

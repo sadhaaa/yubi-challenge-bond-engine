@@ -1,11 +1,7 @@
 Problem Number & Title: Problem 1 – High-Precision Bond Pricing Engine
-
 Candidate Name: Sadha Pa
-
 Institution & Roll Identifier: VIT Vellore | 23BDS0298
-
 GitHub Repository Link: [PLACEHOLDER]
-
 Target Commit Hash: [PLACEHOLDER]
 
 ## 1 Problem Definition
@@ -16,7 +12,7 @@ Build a deterministic, high-throughput bond pricing engine that prices from expl
 
 User flow: POST bond terms and a yield to /price (dirty, clean, accrued); a target price to /yield (YTM); /risk (duration, convexity, DV01); /curve/price and /spread/z (curve price, Z-spread); /price/batch (many bonds, per-item errors); /elasticity (price–quantity pairs). `make run` builds the container and smoke-tests every endpoint.
 
-Trade-offs: BigDecimal (DECIMAL128) is the exact reference; the double path is 7.6× faster but used only for parity checks. Year fractions are computed per coupon interval with the bond's day count, not a w+k−1 shortcut that fails on actual-day conventions.
+Trade-offs: BigDecimal (DECIMAL128) is the exact reference; the double path is 7.6× faster in JMH and available via `?mode=fast`, agreeing within 1e-8. Year fractions use the bond's day count per coupon interval, not a w+k−1 shortcut that fails on actual-day conventions.
 
 ## 3 User Interface Design
 
@@ -30,7 +26,7 @@ Dirty price = Σ CFₖ / (1 + y/f)^(f·Tₖ), Tₖ the cumulative day-count year
 
 ## 5 Invariants, Concurrency & Edge Conditions
 
-Invariants tested (113 tests, jqwik properties, 90 QuantLib 1.44 golden-vector rows): par price when coupon equals yield; price strictly decreases as yield rises; price→yield→price round trip; schedule dates increase and end at maturity; identical results across repeated runs and 1, 4 and 16 threads; BigDecimal and double agree within 1e-8; flat curve with s=0 matches the yield price within 1e-12; Z-spread round trip within 1e-10.
+Invariants tested (127 tests, jqwik properties, 90 QuantLib 1.44 golden-vector rows): par price when coupon equals yield; price strictly decreases as yield rises; price→yield→price round trip; schedule dates increase and end at maturity; identical results across repeated runs and 1, 4 and 16 threads; BigDecimal and double agree within 1e-8; flat curve with s=0 matches the yield price within 1e-12; Z-spread round trip within 1e-10.
 
 Edge cases: yields down to y > −f; maturity from 1 day to 100 years; 29 February settlement; month-end anchors; unreachable prices give a 422 solver error; malformed requests, wrong method, content type or path give 400, 404, 405 or 415, never 500; a 100,000-bond batch keeps order with zero errors.
 
@@ -49,12 +45,12 @@ Stress test, Linux container (Xeon 2.10 GHz, 4 vCPU, 16 GB, Ubuntu 24.04): 100,0
 
 ## 7 Trade-Off Analysis & Scalability Limits
 
-A 10× load extrapolates to about 40 s at 25,374 bonds/s, assuming linear scaling (not measured). Expected bottlenecks: BigDecimal pow (7.6× slower than double in JMH), one CompletableFuture per item, whole-request JSON buffering, no batch-size cap. Remediation: expose the parity-tested double path for bulk pricing, chunk or stream batches, cache schedules per term sheet, scale stateless instances horizontally.
+A 10× load extrapolates to about 40 s at 25,374 bonds/s, linear extrapolation, not measured. Expected bottlenecks: BigDecimal pow (7.6× slower than double in JMH), one CompletableFuture per item, whole-request JSON buffering, no batch-size cap. Remediation: default bulk pricing to the parity-tested `?mode=fast` path (2.6× faster end-to-end in a 100,000-bond same-run test), stream batches, cache schedules per term sheet, scale stateless instances horizontally.
 
 ## 8 AI Assistance Audit Log
 
-I used Claude (Anthropic) for planning, prompt design and review, Google Antigravity with Gemini for the base code, and Claude Code for curve pricing, stress tests, CI and documentation updates.
+I used Claude (Anthropic) for planning, prompt design and review, Google Antigravity with Gemini for the base code, and Claude Code for curve pricing, fast mode, stress tests, CI and documentation updates.
 
 **Incident 1 (logic flaw):** Generated solver tests used a `-1.9999999999` lower bound, assuming semiannual frequency (`f = 2`), but `BondPricer` requires `y > -f`. An annual-bond test threw `InvalidBondException`. `YieldSolver.solve` now derives the floor `-f` from the bond's frequency, clamps `lo` to `-f + 1e-10`, and falls back to bisection when Newton leaves the bracket. Regression tests cover frequencies 1, 2, 4 and 12.
 
-**Incident 2 (test flaw):** Three API tests failed because a `Double` JSON matcher received a `BigDecimal` from Spring. After verifying the numbers, I added `JsonResponseAssertions.jsonNumberCloseTo`, comparing any `Number` as `BigDecimal` within tolerance.
+**Incident 2 (test flaw):** Three API tests failed because a `Double` JSON matcher received a `BigDecimal` from Spring. I added `JsonResponseAssertions.jsonNumberCloseTo`, comparing any `Number` as `BigDecimal` within tolerance.

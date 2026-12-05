@@ -15,9 +15,12 @@ import api.dto.YieldResponse;
 import api.dto.ZSpreadRequest;
 import api.dto.ZSpreadResponse;
 import api.service.BondApiService;
+import api.service.CalcMode;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -28,11 +31,19 @@ public class BondController {
     public BondController(BondApiService service) { this.service = service; }
 
     @PostMapping("/price")
-    public PriceResponse price(@RequestBody PriceRequest request) { return service.price(request); }
+    public ResponseEntity<PriceResponse> price(@RequestBody PriceRequest request,
+            @RequestParam(name = "mode", required = false) String mode) {
+        CalcMode calcMode = CalcMode.from(mode);
+        PriceResponse response = service.price(request, calcMode);
+        return ResponseEntity.ok().header("X-Calc-Mode", calcMode.label()).body(response);
+    }
 
     @PostMapping("/price/batch")
-    public BatchPriceResponse priceBatch(@RequestBody BatchPriceRequest request) {
-        return service.priceBatch(request == null ? null : request.items());
+    public ResponseEntity<BatchPriceResponse> priceBatch(@RequestBody BatchPriceRequest request,
+            @RequestParam(name = "mode", required = false) String mode) {
+        CalcMode calcMode = CalcMode.from(mode);
+        BatchPriceResponse response = service.priceBatch(request == null ? null : request.items(), calcMode);
+        return ResponseEntity.ok().header("X-Calc-Mode", calcMode.label()).body(response);
     }
 
     @PostMapping("/yield")
