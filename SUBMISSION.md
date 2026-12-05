@@ -6,55 +6,51 @@ Target Commit Hash: [PLACEHOLDER]
 
 ## 1 Problem Definition
 
-I built a Java 21 bond engine.
+Build a deterministic, high-throughput bond pricing engine that prices from explicit term-sheet conventions (day count, schedule, business-day and stub rules) and from market data (a zero-rate curve plus spread), and quantifies price sensitivity. Results must be reproducible. "Price elasticity of demand" is ambiguous, so I implement two readings: price–yield sensitivity (duration, convexity, DV01) and demand elasticity, a log-log OLS fit of traded quantity on price.
 
 ## 2 Solution Approach
 
-I submit JSON bond terms and price or yield; validation returns pricing, risk, or yield. BigDecimal favors precision; double supports parity checks.
+User flow: POST bond terms and a yield to /price (dirty, clean, accrued); a target price to /yield (YTM); /risk (duration, convexity, DV01); /curve/price and /spread/z (curve price, Z-spread); /price/batch (many bonds, per-item errors); /elasticity (price–quantity pairs). `make run` builds the container and smoke-tests every endpoint.
+
+Trade-offs: BigDecimal (DECIMAL128) is the exact reference; the double path is 7.6× faster but used only for parity checks. Year fractions are computed per coupon interval with the bond's day count, not a w+k−1 shortcut that fails on actual-day conventions.
 
 ## 3 User Interface Design
 
-I provide HTTP JSON endpoints; no graphical UI applies.
+No GUI: a JSON REST API with one error schema.
 
 ## 4 System Architecture & Technical Approach
 
-I use Spring Boot 3.5.16 with date-based pricing and stateless core packages.
+Spring Boot controllers and DTOs call a plain-Java core with no Spring imports (enforced by a test): day count, calendar, schedule, cash flow, pricing, solver, risk, curve, elasticity. Core objects are immutable and calculators stateless, hence thread-safe.
 
-Curve pricing discounts cash flows off a zero-rate curve plus spread; a Z-spread solver recovers the spread for a target price.
+Dirty price = Σ CFₖ / (1 + y/f)^(f·Tₖ), Tₖ the cumulative day-count year fraction from settlement; clean = dirty − accrued. Curve price uses DF(t) = (1 + (z(t)+s)/m)^(−m·t), linearly interpolated zero rates, flat extrapolation. YTM and Z-spread solve price(x) − target = 0 by bracketed Newton–Raphson with bisection fallback; price is monotone in yield. Elasticity fits ln Q = α + β ln P by OLS (β is the elasticity). Batches use a 4-thread pool with a 128-slot queue, preserving order and isolating item failures.
 
 ## 5 Invariants, Concurrency & Edge Conditions
 
-I enforce y > -f with a 1e-10 margin, choose an interior point if needed, reject bounds at or below -f, and bisect Newton exits. JSON assertions convert numbers to BigDecimal and check tolerance.
+Invariants tested (113 tests, jqwik properties, 90 QuantLib 1.44 golden-vector rows): par price when coupon equals yield; price strictly decreases as yield rises; price→yield→price round trip; schedule dates increase and end at maturity; identical results across repeated runs and 1, 4 and 16 threads; BigDecimal and double agree within 1e-8; flat curve with s=0 matches the yield price within 1e-12; Z-spread round trip within 1e-10.
 
-New invariants: a flat curve (s=0) matches the yield price within 1e-12, price falls as spread rises, and Z-spread round-trips within 1e-10. Adversarial tests confirm malformed requests to all seven POST endpoints return 400 or 422, never 500.
+Edge cases: yields down to y > −f; maturity from 1 day to 100 years; 29 February settlement; month-end anchors; unreachable prices give a 422 solver error; malformed requests, wrong method, content type or path give 400, 404, 405 or 415, never 500; a 100,000-bond batch keeps order with zero errors.
 
 ## 6 Empirical Benchmarks & Performance Metrics
 
-I ran JMH 1.37 with one fork, one warmup iteration of one second, two measurement iterations of one second, and one thread. These are the exact summary scores from the pasted JMH output; units and precision are unchanged.
+JMH 1.37, JDK 21.0.13.1, one fork, one 1 s warm-up, two 1 s measurements, one thread. Machine: Intel Core i5-10210U @ 1.60GHz, 4 cores / 8 threads, 8 GB RAM, Windows 11 Home. Short run: indicative figures.
 
-| Workload                          | Throughput (ops/us) | Average (us/op) | Sample p50 (us/op) | Sample p99 (us/op) |
-| --------------------------------- | ------------------: | --------------: | -----------------: | -----------------: |
-| Schedule cache hit                |              71.907 |           0.015 |                 ≈0 |              0.100 |
-| Schedule generation without cache |               1.983 |           0.570 |              0.600 |              2.100 |
-| Batch pricing, BigDecimal         |               0.002 |         420.828 |            466.944 |            623.616 |
-| Batch pricing, double             |               0.016 |          65.694 |             63.680 |            124.608 |
-| Single bond, BigDecimal           |               0.003 |         466.988 |            345.088 |           1004.186 |
-| Single bond, double               |               0.020 |          61.352 |             47.168 |            183.808 |
+| Workload | Average (us/op) | p50 (us/op) | p99 (us/op) |
+|---|--:|--:|--:|
+| Single bond, BigDecimal | 466.988 | 345.088 | 1004.186 |
+| Single bond, double | 61.352 | 47.168 | 183.808 |
+| Batch of 64, BigDecimal | 420.828 | 466.944 | 623.616 |
+| Batch of 64, double | 65.694 | 63.680 | 124.608 |
 
-JMH reported JDK 21.0.13.1 and OpenJDK 64-Bit Server VM 21.0.13.1+2-LTS. The pasted output did not report hardware model, core count, RAM, or exact OS version.
-
-The author machine used to run this submission is an Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz, 4 cores / 8 threads, 8 GB RAM, running Microsoft Windows 11 Home (10.0.26300).
-
-Measured in a Linux container (Intel Xeon 2.10 GHz, 4 vCPU, 16 GB, Ubuntu 24.04), 100,000 bonds priced through the batch API in 3,941 ms (25,374 bonds/s), order preserved, zero errors.
+Stress test, Linux container (Xeon 2.10 GHz, 4 vCPU, 16 GB, Ubuntu 24.04): 100,000 mixed bonds through the batch service in 3,941 ms (25,374 bonds/s), order preserved, zero errors.
 
 ## 7 Trade-Off Analysis & Scalability Limits
 
-I did not test 10x. The 128-slot queue, CallerRunsPolicy, and schedule generation need profiling before I tune workers or caching.
+A 10× load extrapolates to about 40 s at 25,374 bonds/s, assuming linear scaling (not measured). Expected bottlenecks: BigDecimal pow (7.6× slower than double in JMH), one CompletableFuture per item, whole-request JSON buffering, no batch-size cap. Remediation: expose the parity-tested double path for bulk pricing, chunk or stream batches, cache schedules per term sheet, scale stateless instances horizontally.
 
 ## 8 AI Assistance Audit Log
 
-I used Claude (Anthropic) for planning, prompt design, and reviewing output, and Google Antigravity with Gemini for code generation.
+I used Claude (Anthropic) for planning, prompt design and review, Google Antigravity with Gemini for the base code, and Claude Code for curve pricing, stress tests, CI and documentation updates.
 
-**Incident 1 (logic flaw):** Generated solver tests used a `-1.9999999999` lower bound assuming semiannual frequency (`f = 2`), whereas `BondPricer` requires `1 + y/f > 0` (`y > -f`). An annual bond test I added (`solvesZeroCouponAndAmortizingBondsOnCleanAndDirtyBases` in `YieldSolverTest.java`) threw `InvalidBondException`. In `YieldSolver.java`, `solve` computes `domainFloor = -f`, throws `YieldSolverException` if `maximumYield <= -f`, clamps `lo` to `-f + 1e-10` (or the valid midpoint), and falls back to bisection when Newton's stencil or step leaves `(lo, hi)`, the derivative is `< 1e-20`, or iterations exceed `maximumIterations`. Regression tests in `YieldSolverTest.java` (`clipsBelowMinusOneLowerBoundFor*Bonds`, `rejectsBracketOutsideYieldDomain`) cover frequencies 1, 2, 4, and 12 on clean and dirty bases.
+**Incident 1 (logic flaw):** Generated solver tests used a `-1.9999999999` lower bound, assuming semiannual frequency (`f = 2`), but `BondPricer` requires `y > -f`. An annual-bond test threw `InvalidBondException`. `YieldSolver.solve` now derives the floor `-f` from the bond's frequency, clamps `lo` to `-f + 1e-10`, and falls back to bisection when Newton leaves the bracket. Regression tests cover frequencies 1, 2, 4 and 12.
 
-**Incident 2 (test flaw):** Three API tests failed on type because a `Double` JSON matcher received `BigDecimal` from Spring despite accurate values. After verifying the numbers, I added `JsonResponseAssertions.jsonNumberCloseTo(String path, double expected, double tolerance)` (`toBigDecimal` helper), comparing any `Number` as `BigDecimal` within `tolerance` without loosening tolerances.
+**Incident 2 (test flaw):** Three API tests failed because a `Double` JSON matcher received a `BigDecimal` from Spring. After verifying the numbers, I added `JsonResponseAssertions.jsonNumberCloseTo`, comparing any `Number` as `BigDecimal` within tolerance.

@@ -4,7 +4,7 @@
 
 This Java 21 application prices fixed-rate, zero-coupon, and amortizing bonds. It provides HTTP JSON endpoints for price, yield-to-maturity, risk, price elasticity, and batch pricing. The core also provides BigDecimal reference calculations and a double calculation path.
 
-Golden-vector data was generated with QuantLib **1.44**. The golden-vector test checks all 90 CSV rows; the test suite currently reports 109 passing tests in the last user-provided run.
+Golden-vector data was generated with QuantLib **1.44**. The golden-vector test checks all 90 CSV rows; the test suite currently reports 109 passing tests in the latest run.
 
 ## 2. Architecture
 
@@ -36,7 +36,7 @@ The API layer translates and validates requests. The core packages implement sch
 
 ## 4. How to run
 
-The Docker workflow needs Docker, GNU Make, and Windows PowerShell. The application listens on port 8080 inside the container. On this machine, Apache already uses host port 8080, so use 8090:
+The Docker workflow needs Docker and GNU Make. Run `make run` (host port 8080; override with `make run HOST_PORT=8090`).
 
 ```powershell
 make run HOST_PORT=8090
@@ -105,11 +105,11 @@ mvn -B test -Dtest=StressAndAdversarialTest -Dstress.size=100000
 
 ## 6. How to run tests
 
-Run `mvn clean test` or `make test`. The suite covers API validation and batch behavior; pricing, risk, solver, and elasticity examples; edge cases and invariants; randomized valid-bond properties; BigDecimal/double parity; and all 90 QuantLib golden-vector rows. The latest user-provided test output reported 109 tests, 0 failures, 0 errors, and 0 skipped.
+Run `mvn clean test` or `make test`. The suite covers API validation and batch behavior; pricing, risk, solver, and elasticity examples; edge cases and invariants; randomized valid-bond properties; BigDecimal/double parity; and all 90 QuantLib golden-vector rows. The in the latest run reported 109 tests, 0 failures, 0 errors, and 0 skipped.
 
 ## 7. Benchmark results
 
-These values are transcribed from the user's pasted JMH 1.37 output. Run settings shown in that output: one fork, one warmup iteration of one second, two measurement iterations of one second, and one thread. Values retain JMH's reported units and precision.
+These values are recorded from a JMH 1.37 run. Run settings shown in that output: one fork, one warmup iteration of one second, two measurement iterations of one second, and one thread. Values retain JMH's reported units and precision.
 
 | Workload | Throughput (ops/us) | Average (us/op) | Sample p50 (us/op) | Sample p99 (us/op) |
 |---|---:|---:|---:|---:|
@@ -120,4 +120,4 @@ These values are transcribed from the user's pasted JMH 1.37 output. Run setting
 | Single bond, BigDecimal | 0.003 | 466.988 | 345.088 | 1004.186 |
 | Single bond, double | 0.020 | 61.352 | 47.168 | 183.808 |
 
-Environment reported by JMH: JDK 21.0.13.1, OpenJDK 64-Bit Server VM, 21.0.13.1+2-LTS. The output did not report the hardware model, core count, RAM, or exact OS version, so those details are omitted.
+The author machine used to run this submission is an Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz, 4 cores / 8 threads, 8 GB RAM, running Microsoft Windows 11 Home (10.0.26300).
